@@ -26,7 +26,10 @@ COPY . .
 RUN composer install --no-dev --optimize-autoloader --no-interaction
 
 # Build aset frontend jika ada package.json
-RUN if [ -f package.json ]; then npm ci && npm run build; fi
+RUN if [ -f package.json ]; then \
+      apt-get update && apt-get install -y nodejs npm && rm -rf /var/lib/apt/lists/* && \
+      npm ci && npm run build; \
+    fi
 
 # Siapkan folder permission & file SQLite default jika dibutuhkan
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache database \
