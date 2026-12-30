@@ -87,9 +87,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
         // Fokus 1: Administrasi Data Atlet, Pelatih & Akun
+        Route::get('/atlet/export/excel', [AtletController::class, 'exportExcel'])->name('atlet.export-excel');
         Route::resource('atlet', AtletController::class);
         Route::get('/atlet/{id}/download-berkas', [AtletController::class, 'downloadBerkas'])->name('atlet.download-berkas');
-        Route::get('/atlet/export/excel', [AtletController::class, 'exportExcel'])->name('atlet.export-excel');
 
         Route::resource('pelatih', PelatihController::class);
         Route::get('/users', [UserController::class, 'index'])->name('users.index');

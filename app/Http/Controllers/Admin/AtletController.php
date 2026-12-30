@@ -7,6 +7,8 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -55,6 +57,12 @@ class AtletController extends Controller
      */
     public function store(Request $request)
     {
+        $nik = $request->filled('nik') ? trim((string) $request->nik) : null;
+
+        $request->merge([
+            'nik' => $nik,
+        ]);
+
         $request->validate([
             'name'       => 'required|string|max:255',
             'email'      => 'required|string|email|max:255|unique:users,email',
@@ -76,17 +84,17 @@ class AtletController extends Controller
 
         $data = [
             'name'           => $request->name,
-            'nik'            => $request->nik,
+            'nik'            => $nik,
             'email'          => $request->email,
             'username'       => trim($request->username),
             'password'       => Hash::make('arkabpro'),
             'role'           => 'atlet',
             'gender'         => $request->gender,
             'pob'            => $request->pob,
-            'birth_date'     => $request->birth_date,
+            'birth_date'     => $birthDate->toDateString(),
             'phone'          => $request->phone,
             'address'        => $request->address,
-            'join_year'      => $request->join_year ?? date('Y'),
+            'join_year'      => $request->filled('join_year') ? (int) $request->join_year : (int) date('Y'),
             'status'         => $request->status,
             'division'       => $division,
             'category'       => $category,
@@ -98,24 +106,38 @@ class AtletController extends Controller
             'sight'          => $request->sight,
             'stabilizer'     => $request->stabilizer,
             'arrow_spine'    => $request->arrow_spine,
-            'arrow_count'    => $request->arrow_count ?? 0,
+            'arrow_count'    => $request->filled('arrow_count') ? (int) $request->arrow_count : 0,
             'gear_readiness' => $request->gear_readiness ?? 'Belum Lengkap',
         ];
 
-        if ($request->hasFile('photo')) {
-            $data['photo'] = $request->file('photo')->store('atlet/photos', 'public');
-        }
-        if ($request->hasFile('doc_kk')) {
-            $data['doc_kk'] = $request->file('doc_kk')->store('atlet/docs', 'public');
-        }
-        if ($request->hasFile('doc_ktp_kia')) {
-            $data['doc_ktp_kia'] = $request->file('doc_ktp_kia')->store('atlet/docs', 'public');
-        }
-        if ($request->hasFile('doc_akte')) {
-            $data['doc_akte'] = $request->file('doc_akte')->store('atlet/docs', 'public');
+        $uploadMap = [
+            'photo'       => 'atlet/photos',
+            'doc_kk'      => 'atlet/docs',
+            'doc_ktp_kia' => 'atlet/docs',
+            'doc_akte'    => 'atlet/docs',
+        ];
+
+        foreach ($uploadMap as $field => $folder) {
+            if ($request->hasFile($field)) {
+                $data[$field] = $request->file($field)->store($folder, 'public');
+            }
         }
 
-        User::create($data);
+        $columns = Schema::getColumnListing('users');
+        $data = array_intersect_key($data, array_flip($columns));
+
+        try {
+            User::create($data);
+        } catch (\Throwable $e) {
+            Log::error('Gagal simpan atlet di store()', [
+                'message' => $e->getMessage(),
+                'keys'    => array_keys($data),
+            ]);
+
+            return back()
+                ->withInput()
+                ->with('error', 'Gagal menyimpan data atlet: ' . $e->getMessage());
+        }
 
         return redirect()->route('admin.atlet.index')->with('success', 'Atlet berhasil ditambahkan dengan password default: arkabpro');
     }
@@ -147,6 +169,12 @@ class AtletController extends Controller
     {
         $atlet = User::where('role', 'atlet')->findOrFail($id);
 
+        $nik = $request->filled('nik') ? trim((string) $request->nik) : null;
+
+        $request->merge([
+            'nik' => $nik,
+        ]);
+
         $request->validate([
             'name'       => 'required|string|max:255',
             'email'      => 'required|string|email|max:255|unique:users,email,' . $id,
@@ -168,15 +196,15 @@ class AtletController extends Controller
 
         $data = [
             'name'           => $request->name,
-            'nik'            => $request->nik,
+            'nik'            => $nik,
             'email'          => $request->email,
             'username'       => trim($request->username),
             'gender'         => $request->gender,
             'pob'            => $request->pob,
-            'birth_date'     => $request->birth_date,
+            'birth_date'     => $birthDate->toDateString(),
             'phone'          => $request->phone,
             'address'        => $request->address,
-            'join_year'      => $request->join_year ?? $atlet->join_year,
+            'join_year'      => $request->filled('join_year') ? (int) $request->join_year : $atlet->join_year,
             'status'         => $request->status,
             'division'       => $division,
             'category'       => $category,
@@ -188,7 +216,7 @@ class AtletController extends Controller
             'sight'          => $request->sight,
             'stabilizer'     => $request->stabilizer,
             'arrow_spine'    => $request->arrow_spine,
-            'arrow_count'    => $request->arrow_count ?? 0,
+            'arrow_count'    => $request->filled('arrow_count') ? (int) $request->arrow_count : 0,
             'gear_readiness' => $request->gear_readiness ?? 'Belum Lengkap',
         ];
 
@@ -208,7 +236,22 @@ class AtletController extends Controller
             }
         }
 
-        $atlet->update($data);
+        $columns = Schema::getColumnListing('users');
+        $data = array_intersect_key($data, array_flip($columns));
+
+        try {
+            $atlet->update($data);
+        } catch (\Throwable $e) {
+            Log::error('Gagal update atlet di update()', [
+                'id'      => $atlet->id,
+                'message' => $e->getMessage(),
+                'keys'    => array_keys($data),
+            ]);
+
+            return back()
+                ->withInput()
+                ->with('error', 'Gagal memperbarui data atlet: ' . $e->getMessage());
+        }
 
         return redirect()->route('admin.atlet.show', $atlet->id)->with('success', 'Data atlet berhasil diperbarui.');
     }
@@ -550,10 +593,11 @@ class AtletController extends Controller
 
         return '20 Meter';
     }
+
     /**
-     * Mengunduh seluruh data atlet ke file Excel (.xls) dengan kolom yang dibutuhkan.
+     * Mengunduh seluruh data atlet ke file CSV/Excel dengan kolom yang dibutuhkan.
      */
-public function exportExcel(Request $request)
+    public function exportExcel(Request $request)
     {
         $query = User::where('role', 'atlet');
 
@@ -607,7 +651,6 @@ public function exportExcel(Request $request)
                 default => ($atlet->gender ?? '-'),
             };
 
-            // Awali NIK dengan tab agar Excel menjaga 16 digit tidak berubah menjadi notasi ilmiah
             $nik = !empty($atlet->nik) ? "\t" . $atlet->nik : '-';
 
             fputcsv($handle, [
